@@ -6,9 +6,13 @@ FROM node:22-bookworm-slim AS web-builder
 WORKDIR /web
 RUN corepack enable
 
-COPY web/package.json web/pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile || pnpm install
+# pnpm-workspace.yaml holds the dependency overrides and the esbuild build
+# gate; without it the frozen install no longer matches the lockfile.
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 
+# web/public/logo.* are symlinks to ../../branding, i.e. /branding here.
+COPY branding/ /branding/
 COPY web/ ./
 RUN pnpm build
 
@@ -38,7 +42,8 @@ USER ontoloviz
 
 ENV ONTOLOVIZ_HOST=0.0.0.0 \
     ONTOLOVIZ_PORT=8000 \
-    ONTOLOVIZ_WORKERS=4 \
+    # Shared-session handoffs live in process memory: keep a single worker.
+    ONTOLOVIZ_WORKERS=1 \
     ONTOLOVIZ_PROXY_HEADERS=1 \
     ONTOLOVIZ_LOG_LEVEL=info \
     PYTHONUNBUFFERED=1

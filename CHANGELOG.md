@@ -7,6 +7,7 @@
 * **Security (behavior change):** `GET /api/obo/fetch` now refuses URLs whose host is, or resolves to, a loopback, private, link-local or other non-public address, and checks every redirect hop the same way, so the proxy can no longer reach the server's LAN or cloud metadata. The download is streamed and stops at the 150 MB cap instead of buffering the whole body first, a whole download is limited to 5 minutes, parsing no longer blocks other requests, and upstream errors return a generic message instead of internal host details. OBO files hosted on a private network must now be uploaded instead of fetched by URL.
 * **Security:** Node colors are now escaped in SVG, overview and standalone HTML exports. A crafted value in a TSV color column or a shared session could otherwise inject markup and script into the export preview and into exported files.
 * The data table's color swatch now shows a focus ring when reached by keyboard, and screen readers announce which node's color it edits and its current value.
+* Fixed the Docker image: it failed to build (the logo symlinks pointed outside the build context), installed without the pnpm overrides that pin patched dependencies, and ran 4 workers although shared-session links only work with one.
 
 ## 3.0.5 — 2026-10-27
 

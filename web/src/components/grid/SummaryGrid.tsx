@@ -309,7 +309,11 @@ function Row({
         className="text-right font-mono text-ink"
       />
 
-      <ColorCell value={row.node.color} onCommit={(color) => onPatch({ color })} />
+      <ColorCell
+        value={row.node.color}
+        nodeName={row.node.label || row.node.id}
+        onCommit={(color) => onPatch({ color })}
+      />
     </div>
   );
 }
@@ -419,9 +423,11 @@ function EditableNumber({
 
 function ColorCell({
   value,
+  nodeName,
   onCommit,
 }: {
   readonly value: string;
+  readonly nodeName: string;
   readonly onCommit: (next: string) => void;
 }) {
   // Local draft previews the swatch while the picker is dragged. React's
@@ -445,7 +451,7 @@ function ColorCell({
   // The browser color input requires a 7-char #RRGGBB; pass white as fallback.
   const safe = /^#[0-9A-Fa-f]{6}$/.test(draft) ? draft : "#FFFFFF";
   return (
-    <label className="mx-auto flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm border border-border hover:border-accent">
+    <label className="mx-auto flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm border border-border hover:border-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
       <span
         aria-hidden
         className="block h-full w-full rounded-sm"
@@ -457,7 +463,7 @@ function ColorCell({
         value={safe}
         onChange={(e) => setDraft(e.currentTarget.value.toUpperCase())}
         className="sr-only"
-        aria-label="Edit node color"
+        aria-label={`Color of ${nodeName}, ${draft || "none"}`}
       />
     </label>
   );

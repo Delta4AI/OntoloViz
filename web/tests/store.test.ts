@@ -344,4 +344,26 @@ describe("derivePropagated", () => {
     const out = derivePropagated(raw, count, color, colorOverrides)!;
     expect(out.subtrees.get("A")!.nodes.get("A01AA01")!.color).toBe("#123456");
   });
+
+  it("drops manual colors when a new ontology is loaded or the app resets", () => {
+    const store = useAppStore.getState();
+    store.setOntology(parseTsv(TSV));
+    store.updateNode("A", "A01AA01", { color: "#123456" });
+    // Same ids again: a stale pick must not carry over to the new data.
+    store.setOntology(parseTsv(TSV));
+    expect(useAppStore.getState().colorOverrides.size).toBe(0);
+
+    store.updateNode("A", "A01AA01", { color: "#123456" });
+    store.reset();
+    expect(useAppStore.getState().colorOverrides.size).toBe(0);
+  });
+
+  it("keeps manual colors when another field of the node is edited", () => {
+    const store = useAppStore.getState();
+    store.setOntology(parseTsv(TSV));
+    store.updateNode("A", "A01AA01", { color: "#123456" });
+    const before = useAppStore.getState().colorOverrides;
+    store.updateNode("A", "A01AA01", { label: "renamed" });
+    expect(useAppStore.getState().colorOverrides).toBe(before);
+  });
 });

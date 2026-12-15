@@ -136,3 +136,6 @@ src/ontoloviz_server/web_dist/
 
 # Playwright MCP session output (console logs, page snapshots, screenshots)
 .playwright-mcp/
+
+# Audit sweep working files
+AUDIT-*.md

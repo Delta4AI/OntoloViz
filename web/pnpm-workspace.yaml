@@ -24,5 +24,6 @@ onlyBuiltDependencies:
 # reads that field.
 overrides:
   form-data: ">=4.0.6"
-  ws: ">=8.21.0"
+  ws: ">=8.23.0 <9"
   js-yaml: ">=4.2.0"
+  cross-spawn: "^7.1.1"

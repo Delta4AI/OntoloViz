@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.6 — 2026-12-15
+
+* Cleared the open Dependabot advisories in the web dev toolchain: `cross-spawn` 7.1.2 (critical and high Windows command/argument injection, via ESLint), `minimatch` 11.0.13 (glob-expansion DoS and `escape()` mismatch, via typescript-eslint, now ^8.75) and `ws` 8.23.2 (pong-flood memory DoS, via jsdom). Dev and test tooling only; nothing shipped to the browser or the server changed.
+
 ## 3.0.5 — 2026-10-27
 
 * **Breaking (deploy):** Replaced `install-service.sh` and `update-service.sh` with `just deploy`, which pulls `main`, builds the SPA and wheel on the host, installs the versioned unit `deploy/ontoloviz.service` and runs the healthcheck. The host now needs `just`, Node ≥ 22.13 (pnpm 11, pinned via `packageManager` in `web/package.json`) and uv; installing a prebuilt wheel is no longer supported (roll back by deploying an older commit). Server config stays in `/etc/ontoloviz.env`, see `docs/RUNBOOK.md`.

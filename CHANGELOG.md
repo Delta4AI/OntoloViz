@@ -4,6 +4,7 @@
 
 * Cleared the open Dependabot advisories in the web dev toolchain: `cross-spawn` 7.1.2 (critical and high Windows command/argument injection, via ESLint), `minimatch` 11.0.13 (glob-expansion DoS and `escape()` mismatch, via typescript-eslint, now ^8.75) and `ws` 8.23.2 (pong-flood memory DoS, via jsdom). Dev and test tooling only; nothing shipped to the browser or the server changed.
 * **Security:** Fixed a path traversal in the server's SPA fallback: a request such as `GET //etc/passwd` or `/%2e%2e/...` could read any file the service user can read. Only files inside the bundled frontend are served now.
+* **Security (behavior change):** `GET /api/obo/fetch` now refuses URLs whose host is, or resolves to, a loopback, private, link-local or other non-public address, and checks every redirect hop the same way, so the proxy can no longer reach the server's LAN or cloud metadata. The download is streamed and stops at the 150 MB cap instead of buffering the whole body first, a whole download is limited to 5 minutes, parsing no longer blocks other requests, and upstream errors return a generic message instead of internal host details. OBO files hosted on a private network must now be uploaded instead of fetched by URL.
 
 ## 3.0.5 — 2026-10-27
 

@@ -20,6 +20,27 @@ def _clear_obo_cache() -> None:
     """Cache leaks between tests would make ordering-dependent flakes."""
     obo_router._reset_cache()
 
+
+@pytest.fixture(autouse=True)
+def _public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve every hostname to a public address; no real DNS in tests."""
+
+    async def _fake_resolve(_host: str) -> list[str]:
+        return ["93.184.215.14"]
+
+    monkeypatch.setattr(obo_router, "_resolve", _fake_resolve)
+
+
+def _serve(monkeypatch: pytest.MonkeyPatch, body: str, calls: dict[str, int] | None = None) -> None:
+    """Answer every upstream request with ``body``."""
+
+    async def _fake_send(self, request, **_kw):  # type: ignore[no-untyped-def]
+        if calls is not None:
+            calls["count"] += 1
+        return httpx.Response(200, content=body.encode("utf-8"), request=request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", _fake_send)
+
 SAMPLE_OBO = """format-version: 1.4
 
 [Term]
@@ -62,17 +83,7 @@ def test_fetch_rejects_non_http_scheme() -> None:
 
 
 def test_fetch_uses_parser(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Patch httpx.AsyncClient.get to return a canned OBO body."""
-
-    class _DummyResponse:
-        def __init__(self) -> None:
-            self.status_code = 200
-            self.content = SAMPLE_OBO.encode("utf-8")
-
-    async def _fake_get(self, _url):  # type: ignore[no-untyped-def]
-        return _DummyResponse()
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", _fake_get)
+    _serve(monkeypatch, SAMPLE_OBO)
 
     client = TestClient(app)
     res = client.get("/api/obo/fetch", params={"url": "https://example.com/x.obo"})
@@ -81,14 +92,77 @@ def test_fetch_uses_parser(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_fetch_upstream_failure_returns_502(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def _fake_get(self, _url):  # type: ignore[no-untyped-def]
-        raise httpx.ConnectError("boom")
+    async def _fake_send(self, request, **_kw):  # type: ignore[no-untyped-def]
+        raise httpx.ConnectError("boom at 10.0.0.5:8080")
 
-    monkeypatch.setattr(httpx.AsyncClient, "get", _fake_get)
+    monkeypatch.setattr(httpx.AsyncClient, "send", _fake_send)
 
     client = TestClient(app)
     res = client.get("/api/obo/fetch", params={"url": "https://example.com/x.obo"})
     assert res.status_code == 502
+    assert "10.0.0.5" not in res.text, "upstream error details must not leak"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1/x.obo",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.1.2.3/x.obo",
+        "http://[::1]/x.obo",
+        "http://[::ffff:127.0.0.1]/x.obo",
+    ],
+)
+def test_fetch_rejects_non_public_address(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    calls = {"count": 0}
+    _serve(monkeypatch, SAMPLE_OBO, calls)
+    res = TestClient(app).get("/api/obo/fetch", params={"url": url})
+    assert res.status_code == 400
+    assert calls["count"] == 0, "no request may reach a private address"
+
+
+def test_fetch_rejects_hostname_resolving_to_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _private(_host: str) -> list[str]:
+        return ["192.168.1.10"]
+
+    monkeypatch.setattr(obo_router, "_resolve", _private)
+    calls = {"count": 0}
+    _serve(monkeypatch, SAMPLE_OBO, calls)
+    res = TestClient(app).get("/api/obo/fetch", params={"url": "https://intranet.example/x.obo"})
+    assert res.status_code == 400
+    assert calls["count"] == 0
+
+
+def test_fetch_rejects_redirect_to_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    async def _fake_send(self, request, **_kw):  # type: ignore[no-untyped-def]
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"location": "http://127.0.0.1/admin"}, request=request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", _fake_send)
+    res = TestClient(app).get("/api/obo/fetch", params={"url": "https://example.com/x.obo"})
+    assert res.status_code == 400
+    assert seen == ["https://example.com/x.obo"]
+
+
+def test_fetch_follows_public_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _fake_send(self, request, **_kw):  # type: ignore[no-untyped-def]
+        if request.url.path == "/old.obo":
+            return httpx.Response(301, headers={"location": "/new.obo"}, request=request)
+        return httpx.Response(200, content=SAMPLE_OBO.encode(), request=request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", _fake_send)
+    res = TestClient(app).get("/api/obo/fetch", params={"url": "https://example.com/old.obo"})
+    assert res.status_code == 200
+    assert res.json()["nodeCount"] == 2
+
+
+def test_fetch_enforces_size_cap_while_streaming(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(obo_router, "_MAX_BYTES", 10)
+    _serve(monkeypatch, SAMPLE_OBO)
+    res = TestClient(app).get("/api/obo/fetch", params={"url": "https://example.com/x.obo"})
+    assert res.status_code == 413
 
 
 # ---------------------------------------------------------------------------
@@ -144,16 +218,7 @@ def test_fetch_caches_repeated_calls(monkeypatch: pytest.MonkeyPatch) -> None:
 
     calls = {"count": 0}
 
-    class _DummyResponse:
-        def __init__(self) -> None:
-            self.status_code = 200
-            self.content = SAMPLE_OBO.encode("utf-8")
-
-    async def _fake_get(self, _url):  # type: ignore[no-untyped-def]
-        calls["count"] += 1
-        return _DummyResponse()
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", _fake_get)
+    _serve(monkeypatch, SAMPLE_OBO, calls)
 
     client = TestClient(app)
     url = "https://example.com/cached.obo"
@@ -170,16 +235,7 @@ def test_fetch_cache_keyed_on_root_id(monkeypatch: pytest.MonkeyPatch) -> None:
 
     calls = {"count": 0}
 
-    class _DummyResponse:
-        def __init__(self) -> None:
-            self.status_code = 200
-            self.content = SAMPLE_OBO.encode("utf-8")
-
-    async def _fake_get(self, _url):  # type: ignore[no-untyped-def]
-        calls["count"] += 1
-        return _DummyResponse()
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", _fake_get)
+    _serve(monkeypatch, SAMPLE_OBO, calls)
 
     client = TestClient(app)
     url = "https://example.com/cached.obo"
@@ -189,15 +245,7 @@ def test_fetch_cache_keyed_on_root_id(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_fetch_threads_root_id_query_param(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _DummyResponse:
-        def __init__(self) -> None:
-            self.status_code = 200
-            self.content = _HPO_LIKE_BODY.encode("utf-8")
-
-    async def _fake_get(self, _url):  # type: ignore[no-untyped-def]
-        return _DummyResponse()
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", _fake_get)
+    _serve(monkeypatch, _HPO_LIKE_BODY)
 
     client = TestClient(app)
     res = client.get(

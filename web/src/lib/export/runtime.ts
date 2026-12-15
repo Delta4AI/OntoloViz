@@ -311,7 +311,7 @@ export const RUNTIME_JS = `
       var n = idx.byId[s.id];
       var fill = (n && n.color) ? n.color : '#FFFFFF';
       var d = arcPath(cx, cy, s.x0, s.x1, r0, r1);
-      paths += '<path d="'+d+'" fill="'+fill+'" stroke="rgba(0,0,0,0.35)" stroke-width="0.5" data-id="'+esc(s.id)+'"></path>';
+      paths += '<path d="'+d+'" fill="'+esc(fill)+'" stroke="rgba(0,0,0,0.35)" stroke-width="0.5" data-id="'+esc(s.id)+'"></path>';
     }
     svg.innerHTML = bg + paths;
   }

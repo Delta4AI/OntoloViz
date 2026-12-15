@@ -70,6 +70,18 @@ describe("layoutToSvg", () => {
     expect(svg).not.toContain("<x & y>");
   });
 
+  it("escapes node colors so they cannot break out of fill", () => {
+    const subtree = makeSubtree();
+    const tricky = new Map(subtree.nodes);
+    tricky.set("A.B", { ...tricky.get("A.B")!, color: 'x" onmouseover="alert(1)' });
+    const svg = layoutToSvg(layoutSunburst({ rootId: "A", nodes: tricky }), {
+      width: 200,
+      height: 200,
+    });
+    expect(svg).not.toContain('" onmouseover="');
+    expect(svg).toContain('fill="x&quot; onmouseover=&quot;alert(1)"');
+  });
+
   it("omits the background rect when background is null", () => {
     const svg = layoutToSvg(layout, { width: 200, height: 200, background: null });
     expect(svg).not.toContain("<rect");
@@ -351,6 +363,19 @@ describe("overviewToSvg", () => {
     const svg = overviewToSvg(ontology);
     expect(svg).toContain("&lt;bad &amp; label&gt;");
     expect(svg).not.toContain("<bad & label>");
+  });
+
+  it("escapes node colors so they cannot break out of fill", async () => {
+    const { overviewToSvg } = await import("@/lib/export/overview");
+    const ontology = parseTsv(
+      [
+        "ID\tParent\tLabel\tDescription\tCounts\tColor",
+        "X\t\tRoot\t\t0\t#FFFFFF",
+        'X.1\tX\tChild\t\t3\tx" onmouseover="alert(1)',
+      ].join("\n"),
+    );
+    const svg = overviewToSvg(ontology);
+    expect(svg).not.toContain('" onmouseover="');
   });
 
   it("respects the light publication theme for tile backgrounds and fonts", async () => {

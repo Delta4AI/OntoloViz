@@ -154,7 +154,8 @@ export function layoutToSvg(
     if (r1 <= r0) continue;
 
     const path = arcPath(cx, cy, slice.x0, slice.x1, r0, r1);
-    const fill = slice.node.color || "#FFFFFF";
+    // Colors come from user data (TSV, shared sessions): escape like any text.
+    const fill = escapeAttr(slice.node.color || "#FFFFFF");
     const strokeAttrs = hasStroke
       ? ` stroke="${stroke}" stroke-width="${strokeWidth}"`
       : "";

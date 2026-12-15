@@ -87,14 +87,17 @@ def _mount_web_frontend(app: FastAPI) -> None:
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="spa-assets")
 
     index_file = dist_path / "index.html"
+    dist_root = dist_path.resolve()
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str) -> FileResponse:
         if full_path.startswith("api/") or full_path == "api":
             raise HTTPException(status_code=404)
         if full_path:
-            candidate = dist_path / full_path
-            if candidate.is_file():
+            # An absolute or ../ path would escape the bundle (`//etc/passwd`
+            # reaches here as "/etc/passwd"), so serve only files inside it.
+            candidate = (dist_root / full_path).resolve()
+            if candidate.is_relative_to(dist_root) and candidate.is_file():
                 return FileResponse(candidate)
         return FileResponse(index_file)
 

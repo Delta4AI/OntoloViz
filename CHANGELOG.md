@@ -3,6 +3,7 @@
 ## 3.0.6 — 2026-12-15
 
 * Cleared the open Dependabot advisories in the web dev toolchain: `cross-spawn` 7.1.2 (critical and high Windows command/argument injection, via ESLint), `minimatch` 11.0.13 (glob-expansion DoS and `escape()` mismatch, via typescript-eslint, now ^8.75) and `ws` 8.23.2 (pong-flood memory DoS, via jsdom). Dev and test tooling only; nothing shipped to the browser or the server changed.
+* **Security:** Fixed a path traversal in the server's SPA fallback: a request such as `GET //etc/passwd` or `/%2e%2e/...` could read any file the service user can read. Only files inside the bundled frontend are served now.
 
 ## 3.0.5 — 2026-10-27
 
